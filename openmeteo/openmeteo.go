@@ -10,13 +10,25 @@ import (
 	"time"
 )
 
+type Client struct {
+	httpClient   *http.Client
+	geocodingURL string
+	forecastURL  string
+}
+
+func NewClient() *Client {
+	return &Client{
+		httpClient:   &http.Client{Timeout: 10 * time.Second},
+		geocodingURL: "https://geocoding-api.open-meteo.com/v1/search",
+		forecastURL:  "https://api.open-meteo.com/v1/forecast",
+	}
+}
+
 var ErrCityNotFound = errors.New("city not found")
 
-var httpClient = &http.Client{Timeout: 10 * time.Second}
-
 type Location struct {
-	Name      string `json:"name"`
-	Country   string `json:"country"`
+	Name      string  `json:"name"`
+	Country   string  `json:"country"`
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
 }
@@ -25,13 +37,13 @@ type geocodeResponse struct {
 	Results []Location `json:"results"`
 }
 
-func FindCity(name string) (Location, error) {
+func (c *Client) FindCity(name string) (Location, error) {
 	params := url.Values{}
 	params.Set("name", name)
 	params.Set("count", "1")
-	u := "https://geocoding-api.open-meteo.com/v1/search?" + params.Encode()
+	u := c.geocodingURL + "?" + params.Encode()
 
-	resp, err := httpClient.Get(u)
+	resp, err := c.httpClient.Get(u)
 	if err != nil {
 		return Location{}, fmt.Errorf("geocoding request: %w", err)
 	}
@@ -64,25 +76,25 @@ type forecastResponse struct {
 	Current Current `json:"current"`
 }
 
-func CurrentWeather(lat, lon float64) (Current, error) {
+func (c *Client) CurrentWeather(lat, lon float64) (Current, error) {
 	params := url.Values{}
 	params.Set("timezone", "auto")
 	params.Set("latitude", strconv.FormatFloat(lat, 'f', 4, 64))
 	params.Set("longitude", strconv.FormatFloat(lon, 'f', 4, 64))
 	params.Set("current", "temperature_2m,wind_speed_10m,weather_code")
-	u := "https://api.open-meteo.com/v1/forecast?" + params.Encode()
+	u := c.forecastURL + "?" + params.Encode()
 
-	resp, err := httpClient.Get(u)
+	resp, err := c.httpClient.Get(u)
 	if err != nil {
 		return Current{}, fmt.Errorf("forecast request: %w", err)
 	}
 
 	defer resp.Body.Close()
-	
+
 	if resp.StatusCode != http.StatusOK {
 		return Current{}, fmt.Errorf("forecast: unexpected status %d", resp.StatusCode)
 	}
-	
+
 	var data forecastResponse
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
 		return Current{}, fmt.Errorf("decoding forecast response: %w", err)

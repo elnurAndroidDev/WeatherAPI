@@ -9,7 +9,16 @@ import (
 	"github.com/elnurAndroidDev/WeatherAPI/openmeteo"
 )
 
-func healthHandler(w http.ResponseWriter, r *http.Request) {
+type WeatherProvider interface {
+	FindCity(name string) (openmeteo.Location, error)
+	CurrentWeather(lat, lon float64) (openmeteo.Current, error)
+}
+
+type server struct {
+	weather WeatherProvider
+}
+
+func (s *server) healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"status": "ok"}`))
 }
@@ -27,7 +36,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Printf("writing response: %w", err)
+		log.Printf("writing response: %v", err)
 	}
 }
 
@@ -35,14 +44,14 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func weatherHandler(w http.ResponseWriter, r *http.Request) {
+func (s *server) weatherHandler(w http.ResponseWriter, r *http.Request) {
 	city := r.URL.Query().Get("city")
 	if city == "" {
 		writeError(w, http.StatusBadRequest, "query parameter 'city' is required")
 		return
 	}
 
-	loc, err := openmeteo.FindCity(city)
+	loc, err := s.weather.FindCity(city)
 	if errors.Is(err, openmeteo.ErrCityNotFound) {
 		writeError(w, http.StatusNotFound, "city not found")
 		return
@@ -53,7 +62,7 @@ func weatherHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	currentWeather, err := openmeteo.CurrentWeather(loc.Latitude, loc.Longitude)
+	currentWeather, err := s.weather.CurrentWeather(loc.Latitude, loc.Longitude)
 	if err != nil {
 		log.Printf("get weather for lat=%v lon=%v: %v", loc.Latitude, loc.Longitude, err)
 		writeError(w, http.StatusBadGateway, "weather provider unavailable")
@@ -71,9 +80,10 @@ func weatherHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	srv := &server{weather: openmeteo.NewClient()}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", healthHandler)
-	mux.HandleFunc("GET /weather", weatherHandler)
+	mux.HandleFunc("GET /health", srv.healthHandler)
+	mux.HandleFunc("GET /weather", srv.weatherHandler)
 
 	log.Println("listening on :8080")
 	err := http.ListenAndServe(":8080", mux)
