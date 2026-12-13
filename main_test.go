@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -15,11 +16,11 @@ type fakeWeather struct {
 	err error
 }
 
-func (f fakeWeather) FindCity(name string) (openmeteo.Location, error) {
+func (f fakeWeather) FindCity(ctx context.Context, name string) (openmeteo.Location, error) {
 	return f.loc, f.err
 }
 
-func (f fakeWeather) CurrentWeather(lat, lon float64) (openmeteo.Current, error) {
+func (f fakeWeather) CurrentWeather(ctx context.Context, lat, lon float64) (openmeteo.Current, error) {
 	return f.cur, nil
 }
 

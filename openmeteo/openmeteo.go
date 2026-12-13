@@ -1,6 +1,7 @@
 package openmeteo
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,13 +38,18 @@ type geocodeResponse struct {
 	Results []Location `json:"results"`
 }
 
-func (c *Client) FindCity(name string) (Location, error) {
+func (c *Client) FindCity(ctx context.Context, name string) (Location, error) {
 	params := url.Values{}
 	params.Set("name", name)
 	params.Set("count", "1")
 	u := c.geocodingURL + "?" + params.Encode()
 
-	resp, err := c.httpClient.Get(u)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return Location{}, fmt.Errorf("creating geocoding request: %w", err)
+	}
+	
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return Location{}, fmt.Errorf("geocoding request: %w", err)
 	}
@@ -76,7 +82,7 @@ type forecastResponse struct {
 	Current Current `json:"current"`
 }
 
-func (c *Client) CurrentWeather(lat, lon float64) (Current, error) {
+func (c *Client) CurrentWeather(ctx context.Context, lat, lon float64) (Current, error) {
 	params := url.Values{}
 	params.Set("timezone", "auto")
 	params.Set("latitude", strconv.FormatFloat(lat, 'f', 4, 64))
@@ -84,7 +90,12 @@ func (c *Client) CurrentWeather(lat, lon float64) (Current, error) {
 	params.Set("current", "temperature_2m,wind_speed_10m,weather_code")
 	u := c.forecastURL + "?" + params.Encode()
 
-	resp, err := c.httpClient.Get(u)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return Current{}, fmt.Errorf("creating forecast request: %w", err)
+	}
+	
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return Current{}, fmt.Errorf("forecast request: %w", err)
 	}

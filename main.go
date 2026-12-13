@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -10,8 +11,8 @@ import (
 )
 
 type WeatherProvider interface {
-	FindCity(name string) (openmeteo.Location, error)
-	CurrentWeather(lat, lon float64) (openmeteo.Current, error)
+	FindCity(ctx context.Context, name string) (openmeteo.Location, error)
+	CurrentWeather(ctx context.Context, lat, lon float64) (openmeteo.Current, error)
 }
 
 type server struct {
@@ -51,7 +52,7 @@ func (s *server) weatherHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	loc, err := s.weather.FindCity(city)
+	loc, err := s.weather.FindCity(r.Context(), city)
 	if errors.Is(err, openmeteo.ErrCityNotFound) {
 		writeError(w, http.StatusNotFound, "city not found")
 		return
@@ -62,7 +63,7 @@ func (s *server) weatherHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	currentWeather, err := s.weather.CurrentWeather(loc.Latitude, loc.Longitude)
+	currentWeather, err := s.weather.CurrentWeather(r.Context(), loc.Latitude, loc.Longitude)
 	if err != nil {
 		log.Printf("get weather for lat=%v lon=%v: %v", loc.Latitude, loc.Longitude, err)
 		writeError(w, http.StatusBadGateway, "weather provider unavailable")
