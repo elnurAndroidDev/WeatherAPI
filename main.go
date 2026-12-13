@@ -6,6 +6,10 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/elnurAndroidDev/WeatherAPI/openmeteo"
 )
@@ -86,7 +90,32 @@ func main() {
 	mux.HandleFunc("GET /health", srv.healthHandler)
 	mux.HandleFunc("GET /weather", srv.weatherHandler)
 
-	log.Println("listening on :8080")
-	err := http.ListenAndServe(":8080", mux)
-	log.Fatal(err)
+	httpServer := &http.Server{
+		Addr:              ":8080",
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Println("listening on", httpServer.Addr)
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("server error: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("shutting down...")
+	shutdownContext, cancel := context.WithTimeout(context.Background(), 10 * time.Second)
+	defer cancel()
+
+	if err := httpServer.Shutdown(shutdownContext); err != nil {
+		log.Printf("shutdown error: %v", err)
+	}
+	log.Println("server stopped")
 }
